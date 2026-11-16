@@ -17,7 +17,7 @@ const initialFormData = {
   safety_critical: false,
 }
 
-const platformOptions = ['iPhone', 'iPod', 'Android Phone', 'Android Tablet', 'Web Dashboard', 'Other']
+const platformOptions = ['iPhone', 'Android Phone', 'Android Tablet', 'Web Dashboard', 'Other']
 const MAX_UPLOADS = 3
 const ALLOWED_FILE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.pdf', '.doc', '.docx']
 
@@ -460,7 +460,7 @@ const SubmitTicket = () => {
             </div>
 
             <div className="grid grid-cols-[180px_1fr] items-center gap-4 border-b border-[#d9d9d9] pb-3">
-              <label className="text-[14px] font-semibold text-[#555]">Upload a screenshot of file</label>
+              <label className="text-[14px] font-semibold text-[#555]">Upload a screenshot or file</label>
               <div className="w-full max-w-[520px]">
                 <div
                   onDragEnter={handleDragOver}

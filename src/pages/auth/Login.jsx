@@ -104,7 +104,7 @@ const Login = () => {
               to="/forgot-password"
               className="text-center text-xs text-white underline underline-offset-2"
             >
-              Forgot Username / Password?
+              Forgot Email or Password?
             </Link>
           </form>
         </section>

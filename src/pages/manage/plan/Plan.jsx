@@ -111,7 +111,7 @@ const Plan = () => {
                 >
                   https://getrightroute.app/pricing/
                 </a>
-                . We will work up a new proposal based on your requested changes.
+                . We will prepare a new proposal based on your requested changes.
               </p>
 
               <p>
@@ -128,7 +128,7 @@ const Plan = () => {
                 not handled through the app store like Team plans are. We will need
                 to manually change your Fleet plan to expire at the end of it&apos;s
                 billing cycle and you will need to remove drivers before your new
-                plan starts to meet to lower driver allowance.
+                plan starts to meet the lower driver allowance.
               </p>
             </div>
           </div>
@@ -137,11 +137,11 @@ const Plan = () => {
         <div className="rounded-md border border-[#d4d4d4] bg-[#f2f2f2] p-5">
           <h2 className="mb-4 text-[18px] font-bold leading-[1.3] text-[#2e2e2e]">
             Change Team plan (app store subscriptions for businesses with 100 or
-            less drivers)
+            fewer drivers)
           </h2>
 
           <div className="space-y-4 text-[15px] leading-7 text-[#4f4f4f]">
-            <p>1. Open the RightRoute app on your device, top the ACCOUNT icon at the bottom of the screen and tap CHANGE PLAN.</p>
+            <p>1. Open the RightRoute app on your device, tap the ACCOUNT icon at the bottom of the screen and tap CHANGE PLAN.</p>
             <p>2. Choose from our monthly Team subscription plans. You will be connected to the app store to subscribe.</p>
             <p>Payments are handled by the app store and plan changes will occur at the next billing cycle.</p>
 
