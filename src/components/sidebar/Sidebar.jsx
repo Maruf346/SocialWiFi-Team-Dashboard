@@ -9,6 +9,7 @@ const menuGroups = [
       { label: 'Admin users', path: '/dashboard/manage/admin-users', permission: 'manage.admin_users' },
       { label: 'Team users', path: '/dashboard/manage/team-users', permission: 'manage.team_users' },
       { label: 'Plan', path: '/dashboard/manage/plan', permission: 'manage.plan' },
+      { label: 'Web checkout', path: '/dashboard/manage/checkout', permission: 'manage.plan' },
     ],
   },
   {

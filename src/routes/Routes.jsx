@@ -24,6 +24,7 @@ import PrivacyPolicy from '../pages/legal/privacy policy/PrivacyPolicy'
 import TermsOfUse from '../pages/legal/terms of use/TermsOfUse'
 import Disclaimer from '../pages/legal/disclaimer/Disclaimer'
 import VerifyOtp from '../pages/auth/VerifyOtp'
+import WebCheckout from '../pages/checkout/WebCheckout'
 import RequirePermission from './RequirePermission'
 
 const withPermission = (permission, element) => (
@@ -42,6 +43,7 @@ export const router = createBrowserRouter([
       { path: 'otp', element: <VerifyOtp /> },
       { path: 'verify-otp', element: <VerifyOtp /> },
       { path: 'reset-password', element: <ResetPassword /> },
+      { path: 'checkout', element: <WebCheckout /> },
     ],
   },
   {
@@ -67,6 +69,7 @@ export const router = createBrowserRouter([
         element: withPermission('manage.route_history.team', <EditRoute />),
       },
       { path: 'manage/plan', element: withPermission('manage.plan', <Plan />) },
+      { path: 'manage/checkout', element: withPermission('manage.plan', <WebCheckout embedded />) },
       { path: 'security/delete-account', element: withPermission('security.delete_account', <DeleteAccount />) },
       { path: 'security/data-protection', element: withPermission('security.data_protection', <DataProtection />) },
       { path: 'support/contact', element: withPermission('support.contact_support', <ContactSupport />) },

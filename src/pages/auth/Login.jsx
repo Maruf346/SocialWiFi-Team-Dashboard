@@ -106,6 +106,13 @@ const Login = () => {
             >
               Forgot Email or Password?
             </Link>
+
+            <Link
+              to="/checkout"
+              className="mt-3 text-center text-xs font-semibold text-[#ff823d] underline underline-offset-2"
+            >
+              Have a promo code? Subscribe via Web Checkout
+            </Link>
           </form>
         </section>
       </main>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { useAuth } from '../../../context/useAuth'
 import { teamManageApi } from '../../../services/teamManageApi'
 
@@ -167,6 +168,18 @@ const Plan = () => {
               result in your plan remaining the same, and you will be charged
               accordingly.
             </p>
+
+            <div className="pt-2 border-t border-[#d4d4d4]">
+              <p className="mb-2 text-[14px] font-semibold text-[#1d2464]">
+                Have a promotional coupon code?
+              </p>
+              <Link
+                to="/dashboard/manage/checkout"
+                className="inline-block rounded bg-[#ff823d] px-4 py-2 text-xs font-semibold uppercase tracking-wide text-white hover:brightness-95"
+              >
+                Subscribe / Redeem Coupon on Web
+              </Link>
+            </div>
           </div>
         </div>
       </div>

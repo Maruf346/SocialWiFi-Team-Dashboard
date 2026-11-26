@@ -12,6 +12,7 @@ const breadcrumbMap = {
   '/dashboard/add-user': ['Home', 'Manage', 'Add admin user'],
   '/dashboard/edit-user': ['Home', 'Manage', 'Edit user'],
   '/dashboard/manage/plan': ['Home', 'Manage', 'Plan'],
+  '/dashboard/manage/checkout': ['Home', 'Manage', 'Plan', 'Web Checkout'],
   '/dashboard/manage/team-users': ['Home', 'Manage', 'Team users'],
   '/dashboard/manage/team-route-history': ['Home', 'Manage', 'Team driver route history'],
   '/dashboard/manage/team-route-history/create': ['Home', 'Manage', 'Team driver route history', 'Create Route'],
