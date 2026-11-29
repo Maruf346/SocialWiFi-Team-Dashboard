@@ -439,7 +439,7 @@ const EditRoute = () => {
 
               {/* Road polyline */}
               {routePath.length > 1 && (
-                <Polyline positions={routePath} color="#ff823d" weight={4} opacity={0.85} />
+                <Polyline positions={routePath} color="#1732A3" weight={4} opacity={0.85} />
               )}
 
               {/* Start */}

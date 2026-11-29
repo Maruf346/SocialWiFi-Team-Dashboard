@@ -70,16 +70,30 @@ const MapClickHandler = ({ onMapClick }) => {
 }
 
 // Keeps the user's exact map center and zoom when map steps remount.
-const MapViewportTracker = ({ viewportRef }) => {
+const MapViewportTracker = ({ viewportRef, userInteractedRef, isProgrammaticMoveRef }) => {
   const map = useMap()
 
   useEffect(() => {
     const savedViewport = viewportRef.current
-    if (savedViewport) map.setView(savedViewport.center, savedViewport.zoom, { animate: false })
-  }, [map, viewportRef])
+    if (savedViewport) {
+      isProgrammaticMoveRef.current = true
+      map.setView(savedViewport.center, savedViewport.zoom, { animate: false })
+    }
+  }, [map, viewportRef, isProgrammaticMoveRef])
 
   useMapEvents({
+    dragstart: () => {
+      userInteractedRef.current = true
+    },
+    zoomstart: () => {
+      if (!isProgrammaticMoveRef.current) {
+        userInteractedRef.current = true
+      }
+    },
     moveend: (event) => {
+      const wasProgrammatic = isProgrammaticMoveRef.current
+      isProgrammaticMoveRef.current = false
+      if (wasProgrammatic && !userInteractedRef.current) return
       const center = event.target.getCenter()
       viewportRef.current = {
         center: [center.lat, center.lng],
@@ -87,6 +101,43 @@ const MapViewportTracker = ({ viewportRef }) => {
       }
     },
   })
+
+  return null
+}
+
+// Centers the untouched Step 1 map as soon as browser geolocation becomes available.
+const InitialLocationCenterer = ({
+  userLocation,
+  hasAppliedInitialLocationRef,
+  startPointRef,
+  userInteractedRef,
+  isProgrammaticMoveRef,
+  viewportRef,
+}) => {
+  const map = useMap()
+
+  useEffect(() => {
+    if (
+      !userLocation ||
+      hasAppliedInitialLocationRef.current ||
+      startPointRef.current ||
+      userInteractedRef.current
+    ) {
+      return
+    }
+    hasAppliedInitialLocationRef.current = true
+    isProgrammaticMoveRef.current = true
+    map.setView(userLocation, 13, { animate: true })
+    viewportRef.current = { center: userLocation, zoom: 13 }
+  }, [
+    map,
+    userLocation,
+    hasAppliedInitialLocationRef,
+    startPointRef,
+    userInteractedRef,
+    isProgrammaticMoveRef,
+    viewportRef,
+  ])
 
   return null
 }
@@ -142,8 +193,7 @@ const CreateRoute = () => {
   const [geocoding, setGeocoding]                   = useState(false)
   const [isSaving, setIsSaving]                     = useState(false)
   const [saveMessage, setSaveMessage]               = useState('')
-  const [showWaypointExamples, setShowWaypointExamples] = useState(false)
-  const [highlightWaypointInput, setHighlightWaypointInput] = useState(false)
+  const [showWaypointModal, setShowWaypointModal] = useState(false)
 
   // Tutorial overlay modal state
   const [showTutorialOverlay, setShowTutorialOverlay] = useState(() => {
@@ -190,38 +240,66 @@ const CreateRoute = () => {
   const [routePath, setRoutePath]                   = useState([])
   const [selectedWaypoint, setSelectedWaypoint]     = useState(null)
 
-  const fileInputRef              = useRef(null)
-  const waypointHelpRef           = useRef(null)
-  const waypointHighlightTimerRef = useRef(null)
-  const mapRef                    = useRef(null)
-  const viewportRef               = useRef(null)
-  const startPointRef             = useRef(null)
+  const fileInputRef                 = useRef(null)
+  const waypointTextareaRef          = useRef(null)
+  const mapRef                       = useRef(null)
+  const viewportRef                  = useRef(null)
+  const startPointRef                = useRef(null)
+  const userInteractedRef            = useRef(false)
+  const isProgrammaticMoveRef        = useRef(false)
+  const hasAppliedInitialLocationRef = useRef(false)
 
-  // Default map center (defaults to current user location, with fallback)
+  // Default map center (defaults to current user location, with Des Moines fallback)
   const [defaultCenter, setDefaultCenter] = useState([41.589, -93.62])
+  const [userLocation, setUserLocation]   = useState(null)
   const activeStartPoint = addingPermit?.startPoint || startPoint
 
   useEffect(() => {
     startPointRef.current = startPoint
   }, [startPoint])
 
-  // Use current location only as the untouched map's initial view. Never snap back later.
+  // Request browser location once and re-query immediately if the user grants permission later.
   useEffect(() => {
-    if (typeof window !== 'undefined' && 'geolocation' in navigator) {
+    if (typeof window === 'undefined' || !('geolocation' in navigator)) return undefined
+
+    let cancelled = false
+    let permissionStatus = null
+
+    const requestLocation = () => {
       navigator.geolocation.getCurrentPosition(
         (position) => {
-          const lat = position.coords.latitude
-          const lng = position.coords.longitude
-          setDefaultCenter([lat, lng])
-          if (mapRef.current && !startPointRef.current && !viewportRef.current) {
-            mapRef.current.setView([lat, lng], 13)
-          }
+          if (cancelled) return
+          const coords = [position.coords.latitude, position.coords.longitude]
+          setDefaultCenter(coords)
+          setUserLocation(coords)
         },
         (error) => {
           console.warn('Geolocation unavailable or denied:', error.message)
         },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 300000 }
+        { enableHighAccuracy: false, timeout: 60000, maximumAge: 300000 }
       )
+    }
+
+    requestLocation()
+
+    if (navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: 'geolocation' })
+        .then((status) => {
+          if (cancelled) return
+          permissionStatus = status
+          status.onchange = () => {
+            if (!cancelled && status.state === 'granted' && !hasAppliedInitialLocationRef.current) {
+              requestLocation()
+            }
+          }
+        })
+        .catch(() => { /* Permissions API unsupported */ })
+    }
+
+    return () => {
+      cancelled = true
+      if (permissionStatus) permissionStatus.onchange = null
     }
   }, [])
 
@@ -240,35 +318,21 @@ const CreateRoute = () => {
     : Boolean(routeName.trim() && (permitFile || permitText.trim()) && startPoint && endPoint)
 
   useEffect(() => {
-    if (!showWaypointExamples) return undefined
+    if (!showWaypointModal) return undefined
 
-    const closeWaypointExamples = (event) => {
-      if (event.type === 'keydown' && event.key !== 'Escape') return
-      if (event.type === 'pointerdown' && waypointHelpRef.current?.contains(event.target)) return
-      setShowWaypointExamples(false)
+    const frameId = window.requestAnimationFrame(() => {
+      waypointTextareaRef.current?.focus()
+    })
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setShowWaypointModal(false)
     }
-
-    document.addEventListener('pointerdown', closeWaypointExamples)
-    document.addEventListener('keydown', closeWaypointExamples)
+    document.addEventListener('keydown', onKeyDown)
 
     return () => {
-      document.removeEventListener('pointerdown', closeWaypointExamples)
-      document.removeEventListener('keydown', closeWaypointExamples)
+      window.cancelAnimationFrame(frameId)
+      document.removeEventListener('keydown', onKeyDown)
     }
-  }, [showWaypointExamples])
-
-  useEffect(() => () => {
-    window.clearTimeout(waypointHighlightTimerRef.current)
-  }, [])
-
-  const handleWaypointHelp = () => {
-    setShowWaypointExamples((visible) => !visible)
-    setHighlightWaypointInput(true)
-    window.clearTimeout(waypointHighlightTimerRef.current)
-    waypointHighlightTimerRef.current = window.setTimeout(() => {
-      setHighlightWaypointInput(false)
-    }, 2400)
-  }
+  }, [showWaypointModal])
 
   // ── Fetch road path whenever step-2 waypoints change ─────────────────────
   useEffect(() => {
@@ -786,7 +850,7 @@ const CreateRoute = () => {
               </label>
 
               {/* Orange icon buttons */}
-              <div ref={waypointHelpRef} className="relative mb-2 flex items-center gap-2">
+              <div className="mb-2 flex flex-wrap items-center gap-2">
                 {/* Document / Permit file upload */}
                 <button
                   type="button"
@@ -812,16 +876,16 @@ const CreateRoute = () => {
                   </svg>
                 </button>
 
-                {/* Waypoint examples / manual entry helper */}
+                {/* Pencil button -> opens directions / waypoints popup */}
                 <button
                   type="button"
-                  onClick={handleWaypointHelp}
-                  title="Show waypoint entry examples"
-                  aria-label="Show waypoint entry examples"
-                  aria-expanded={showWaypointExamples}
-                  aria-controls="waypoint-entry-examples"
+                  onClick={() => setShowWaypointModal(true)}
+                  title="Type or paste permit directions"
+                  aria-label="Type or paste permit directions"
+                  aria-expanded={showWaypointModal}
+                  aria-controls="waypoint-directions-dialog"
                   className={`flex h-8 w-8 items-center justify-center rounded-[4px] text-white shadow-sm transition cursor-pointer ${
-                    showWaypointExamples ? 'bg-[#c94f18]' : 'bg-[#eb7035] hover:bg-[#d85f24]'
+                    showWaypointModal ? 'bg-[#c94f18]' : 'bg-[#eb7035] hover:bg-[#d85f24]'
                   }`}
                 >
                   <svg
@@ -840,36 +904,20 @@ const CreateRoute = () => {
                   </svg>
                 </button>
 
-                {showWaypointExamples && (
-                  <div
-                    id="waypoint-entry-examples"
-                    role="dialog"
-                    aria-label="Waypoint entry examples"
-                    className="absolute left-0 top-[calc(100%+50px)] z-[1000] w-[min(360px,calc(100vw-3rem))] rounded-[12px] border border-[#e4e4e4] bg-white px-4 py-3.5 text-[14px] leading-6 text-[#aaa] shadow-[0_12px_35px_rgba(0,0,0,0.24)]"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setShowWaypointExamples(false)}
-                      aria-label="Close waypoint examples"
-                      className="absolute right-2 top-1.5 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-lg text-[#999] hover:bg-[#f3f3f3] hover:text-[#555]"
-                    >
-                      x
-                    </button>
-                    <p className="pr-7 text-[#555] font-semibold">Example Permit Waypoints:</p>
-                    <ul aria-label="Example waypoints" className="mt-1 space-y-0.5 text-[#666]">
-                      <li>US-30 EB at Grand Island</li>
-                      <li>I-80 EB Exit 412</li>
-                      <li>US-77 SB to Lincoln</li>
-                      <li>NE-2 EB at Syracuse</li>
-                    </ul>
-                    <span className="absolute -top-2 left-9 h-4 w-4 rotate-45 border-l border-t border-[#e4e4e4] bg-white" />
-                  </div>
-                )}
-
                 {permitFile && (
                   <span className="max-w-[140px] truncate rounded bg-gray-100 px-1.5 py-0.5 text-[11px] font-medium text-[#444]">
                     📄 {permitFile.name}
                   </span>
+                )}
+
+                {permitText.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => setShowWaypointModal(true)}
+                    className="rounded bg-[#fff3ec] px-2 py-0.5 text-[11px] font-medium text-[#b54708] hover:bg-[#ffe4d4] cursor-pointer"
+                  >
+                    ✓ {permitText.split(/[,\n]/).map((s) => s.trim()).filter(Boolean).length} waypoint(s)
+                  </button>
                 )}
               </div>
 
@@ -880,20 +928,6 @@ const CreateRoute = () => {
                 accept=".pdf,image/*,.txt"
                 className="hidden"
                 onChange={(e) => setPermitFile(e.target.files[0] ?? null)}
-              />
-
-              {/* Waypoints input */}
-              <input
-                type="text"
-                value={permitText}
-                onChange={(e) => setPermitText(e.target.value)}
-                placeholder="Type in waypoints, comma or newline separated."
-                aria-describedby={showWaypointExamples ? 'waypoint-entry-examples' : undefined}
-                className={`h-8 w-full rounded-[4px] border bg-white px-2.5 text-[13px] text-[#333] placeholder:text-[#999] outline-none transition-[border-color,box-shadow,background-color] duration-300 focus:border-[#eb7035] ${
-                  highlightWaypointInput
-                    ? 'border-[#eb7035] bg-[#fff8f3] shadow-[0_0_0_4px_rgba(235,112,53,0.28)]'
-                    : 'border-[#ccc]'
-                }`}
               />
             </div>
 
@@ -934,36 +968,24 @@ const CreateRoute = () => {
                 className="h-8 w-full rounded-[4px] border border-[#ccc] bg-white px-2.5 text-[13px] text-[#333] placeholder:text-[#999] outline-none focus:border-[#eb7035]"
               />
 
-              {/* Set Point button */}
+              {/* Place a Pin button */}
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleSetLocationPoint}
-                  disabled={geocoding}
-                  className="inline-flex h-8 items-center justify-center rounded-[4px] bg-[#eb7035] px-3.5 text-[13px] font-bold text-white shadow-sm transition hover:bg-[#d85f24] cursor-pointer disabled:opacity-60"
-                >
-                  {geocoding
-                    ? 'Setting...'
-                    : addingPermit
-                    ? `Set End Point for ${addingPermit.label}`
-                    : `Set ${locationTarget === 'start' ? 'Start' : 'End'} Point`}
-                </button>
-
                 <button
                   type="button"
                   onClick={() => {
                     const target = addingPermit ? 'end' : locationTarget
                     setSettingPin(settingPin === target ? null : target)
                   }}
-                  className={`text-[11px] underline cursor-pointer ${
+                  disabled={geocoding}
+                  className={`inline-flex h-8 items-center justify-center rounded-[4px] px-3.5 text-[13px] font-bold text-white shadow-sm transition cursor-pointer disabled:opacity-60 ${
                     settingPin === (addingPermit ? 'end' : locationTarget)
-                      ? 'text-[#eb7035] font-semibold'
-                      : 'text-[#666]'
+                      ? 'bg-[#c94f18]'
+                      : 'bg-[#eb7035] hover:bg-[#d85f24]'
                   }`}
                 >
                   {settingPin === (addingPermit ? 'end' : locationTarget)
                     ? 'Click map to place pin...'
-                    : 'Click here to place a pin'}
+                    : 'Place a Pin'}
                 </button>
               </div>
 
@@ -1026,7 +1048,19 @@ const CreateRoute = () => {
                 attribution={STREET_TILE_ATTRIBUTION}
               />
               <MapClickHandler onMapClick={handleMapClick} />
-              <MapViewportTracker viewportRef={viewportRef} />
+              <MapViewportTracker
+                viewportRef={viewportRef}
+                userInteractedRef={userInteractedRef}
+                isProgrammaticMoveRef={isProgrammaticMoveRef}
+              />
+              <InitialLocationCenterer
+                userLocation={userLocation}
+                hasAppliedInitialLocationRef={hasAppliedInitialLocationRef}
+                startPointRef={startPointRef}
+                userInteractedRef={userInteractedRef}
+                isProgrammaticMoveRef={isProgrammaticMoveRef}
+                viewportRef={viewportRef}
+              />
 
               {/* Start marker */}
               {activeStartPoint && (
@@ -1112,11 +1146,15 @@ const CreateRoute = () => {
                     url={STREET_TILE_URL}
                     attribution={STREET_TILE_ATTRIBUTION}
                   />
-                  <MapViewportTracker viewportRef={viewportRef} />
+                  <MapViewportTracker
+                    viewportRef={viewportRef}
+                    userInteractedRef={userInteractedRef}
+                    isProgrammaticMoveRef={isProgrammaticMoveRef}
+                  />
 
                   {/* Road path polyline */}
                   {routePath.length > 1 && (
-                    <Polyline positions={routePath} color="#ff823d" weight={4} opacity={0.85} />
+                    <Polyline positions={routePath} color="#1732A3" weight={4} opacity={0.85} />
                   )}
 
                   {/* Start marker */}
@@ -1372,6 +1410,63 @@ const CreateRoute = () => {
               >
                 Don&apos;t show this again.
               </label>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ═══════════════ Type / Paste Directions Modal ═══════════════ */}
+      {showWaypointModal && (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setShowWaypointModal(false)}
+        >
+          <div
+            id="waypoint-directions-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Enter permit directions"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-lg border border-[#e4e4e4] bg-white p-5 shadow-2xl"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-[15px] font-bold text-[#111]">Enter Permit Directions</h3>
+              <button
+                type="button"
+                onClick={() => setShowWaypointModal(false)}
+                aria-label="Close directions popup"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-lg text-[#888] hover:bg-[#f3f3f3] hover:text-[#333]"
+              >
+                ×
+              </button>
+            </div>
+
+            <textarea
+              ref={waypointTextareaRef}
+              rows={8}
+              value={permitText}
+              onChange={(e) => setPermitText(e.target.value)}
+              placeholder="One waypoint per line or each waypoint separated by a comma."
+              className="w-full rounded-[4px] border border-[#ccc] bg-white p-3 text-[13px] leading-5 text-[#333] placeholder:text-[#aaa] outline-none focus:border-[#eb7035] resize-y"
+            />
+
+            <div className="mt-3 flex items-center justify-end gap-2">
+              {permitText && (
+                <button
+                  type="button"
+                  onClick={() => setPermitText('')}
+                  className="rounded-[4px] border border-[#ddd] px-3.5 py-1.5 text-[13px] font-medium text-[#666] hover:bg-[#f5f5f5] cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowWaypointModal(false)}
+                className="rounded-[4px] bg-[#eb7035] px-4 py-1.5 text-[13px] font-bold text-white shadow-sm transition hover:bg-[#d85f24] cursor-pointer"
+              >
+                Done
+              </button>
             </div>
           </div>
         </div>
