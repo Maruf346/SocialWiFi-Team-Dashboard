@@ -33,6 +33,7 @@ export const teamSupportApi = {
   downloadResource(token, resourceId) {
     return apiRequest(`${SUPPORT_BASE}/resources/${resourceId}/download/`, {
       token,
+      responseType: 'blob',
     })
   },
 

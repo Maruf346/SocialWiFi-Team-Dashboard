@@ -3,12 +3,16 @@ import { useNavigate } from 'react-router'
 import { Icons } from '../../assets/Images'
 import { useAuth } from '../../context/useAuth'
 
-const Header = ({ onMenuClick }) => {
+const Header = ({ onMenuClick, onLogoutRequest }) => {
   const navigate = useNavigate()
   const { logout, user } = useAuth()
   const displayName = user?.full_name || user?.email || 'Team user'
 
   const handleLogout = async () => {
+    if (onLogoutRequest) {
+      onLogoutRequest()
+      return
+    }
     try {
       await logout()
     } finally {

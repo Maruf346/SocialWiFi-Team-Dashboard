@@ -38,7 +38,7 @@ const menuGroups = [
   },
 ]
 
-const Sidebar = () => {
+const Sidebar = ({ onClose, onLogoutRequest }) => {
   const location = useLocation()
   const navigate = useNavigate()
   const { can, logout } = useAuth()
@@ -49,6 +49,11 @@ const Sidebar = () => {
   }
 
   const handleLogout = async () => {
+    if (onLogoutRequest) {
+      onClose?.()
+      onLogoutRequest()
+      return
+    }
     try {
       await logout()
     } finally {

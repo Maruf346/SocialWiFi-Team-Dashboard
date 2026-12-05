@@ -1,7 +1,8 @@
 import React, { useState } from 'react'
-import { Link, Navigate, Outlet, useLocation } from 'react-router'
+import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 import Sidebar from '../components/sidebar/Sidebar'
 import Header from '../components/header/Header'
+import LogoutConfirmModal from '../components/logout/LogoutConfirmModal'
 import { useAuth } from '../context/useAuth'
 
 const breadcrumbMap = {
@@ -28,8 +29,11 @@ const breadcrumbMap = {
 
 const DashboardLayout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [showLogoutModal, setShowLogoutModal] = useState(false)
+  const [isLoggingOut, setIsLoggingOut] = useState(false)
   const location = useLocation()
-  const { isAuthenticated, isSessionLoading } = useAuth()
+  const navigate = useNavigate()
+  const { isAuthenticated, isSessionLoading, logout } = useAuth()
 
   const breadcrumb =
     location.pathname.startsWith('/dashboard/manage/admin-users/edit/')
@@ -58,10 +62,26 @@ const DashboardLayout = () => {
     setSidebarOpen(false)
   }
 
+  const handleRequestLogout = () => {
+    setSidebarOpen(false)
+    setShowLogoutModal(true)
+  }
+
+  const handleConfirmLogout = async () => {
+    setIsLoggingOut(true)
+    try {
+      await logout()
+      setShowLogoutModal(false)
+      navigate('/', { replace: true })
+    } finally {
+      setIsLoggingOut(false)
+    }
+  }
+
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="fixed inset-x-0 top-0 z-50 flex h-16 items-center bg-gradient-to-b from-[#1B235E] to-[#190F0C] md:h-[72px]" style={{ background: 'linear-gradient(180deg, #1B235E 0%, #190F0C 100%)' }}>
-        <Header onMenuClick={handleMenuClick} />
+        <Header onMenuClick={handleMenuClick} onLogoutRequest={handleRequestLogout} />
       </header>
 
       <div className="fixed inset-x-0 top-16 z-30 flex h-10 items-center bg-[#ff823d] px-9 text-base font-medium text-white md:top-[72px] md:h-11">
@@ -105,13 +125,22 @@ const DashboardLayout = () => {
           className={`fixed top-[92px] bottom-0 left-0 z-20 w-60 transform overflow-y-auto border-r border-gray-200 bg-white px-4 py-5 transition-transform duration-300 ease-in-out md:top-[100px] md:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'
             }`}
         >
-          <Sidebar isOpen={sidebarOpen} onClose={handleCloseSidebar} />
+          <Sidebar isOpen={sidebarOpen} onClose={handleCloseSidebar} onLogoutRequest={handleRequestLogout} />
         </aside>
 
         <main className="min-h-[calc(100vh-92px)] min-w-0 overflow-x-hidden p-4 md:min-h-[calc(100vh-100px)] md:p-6">
           <Outlet />
         </main>
       </div>
+
+      <LogoutConfirmModal
+        isOpen={showLogoutModal}
+        isLoading={isLoggingOut}
+        onCancel={() => {
+          if (!isLoggingOut) setShowLogoutModal(false)
+        }}
+        onConfirm={handleConfirmLogout}
+      />
     </div>
   )
 }

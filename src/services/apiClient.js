@@ -49,6 +49,7 @@ export const apiRequest = async (path, options = {}) => {
     token,
     headers = {},
     signal,
+    responseType = 'auto',
   } = options
 
   const requestHeaders = new Headers(headers)
@@ -72,14 +73,17 @@ export const apiRequest = async (path, options = {}) => {
     signal,
   })
 
-  const data = await parseResponse(response)
-
   if (!response.ok) {
-    throw new ApiError(getErrorMessage(data, 'Request failed.'), {
+    const errorData = await parseResponse(response)
+    throw new ApiError(getErrorMessage(errorData, 'Request failed.'), {
       status: response.status,
-      data,
+      data: errorData,
     })
   }
 
-  return data
+  if (responseType === 'blob') {
+    return response.blob()
+  }
+
+  return parseResponse(response)
 }

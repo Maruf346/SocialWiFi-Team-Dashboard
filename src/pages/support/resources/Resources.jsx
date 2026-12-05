@@ -2,13 +2,47 @@ import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '../../../context/useAuth'
 import { teamSupportApi } from '../../../services/teamSupportApi'
 
+const MIME_BY_EXT = {
+  pdf: 'application/pdf',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  txt: 'text/plain',
+  csv: 'text/csv',
+  mp4: 'video/mp4',
+}
+
+const getResourceFilename = (resource) =>
+  resource.file_name || resource.title || `resource-${resource.id}`
+
+const resolveTypedBlob = (blob, resource) => {
+  const filename = getResourceFilename(resource).toLowerCase()
+  const ext = (resource.file_type || filename.split('.').pop() || '').toLowerCase()
+  const inferredMime = MIME_BY_EXT[ext]
+
+  if (inferredMime && (!blob.type || blob.type === 'application/octet-stream')) {
+    return new Blob([blob], { type: inferredMime })
+  }
+  return blob
+}
+
+const triggerBrowserDownload = (blobUrl, filename) => {
+  const anchor = document.createElement('a')
+  anchor.href = blobUrl
+  anchor.download = filename
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+}
+
 const Resources = () => {
   const { accessToken } = useAuth()
   const [resources, setResources] = useState([])
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [isLoading, setIsLoading] = useState(true)
-  const [isDownloading, setIsDownloading] = useState(false)
+  const [activeTransfer, setActiveTransfer] = useState(null)
   const [error, setError] = useState('')
 
   const loadResources = useCallback(async (signal) => {
@@ -41,28 +75,68 @@ const Resources = () => {
     }
   }, [loadResources])
 
-  const openResource = (resource) => {
-    const url = resource.download_url || resource.file
-    if (url) {
-      window.open(url, '_blank', 'noopener,noreferrer')
+  const fetchResourceBlob = async (resource) => {
+    const rawBlob = await teamSupportApi.downloadResource(accessToken, resource.id)
+    return resolveTypedBlob(rawBlob, resource)
+  }
+
+  const openResource = async (resource) => {
+    if (!accessToken || activeTransfer) return
+
+    const filename = getResourceFilename(resource)
+    const previewTab = window.open('', '_blank')
+    if (previewTab) {
+      previewTab.opener = null
+      try {
+        previewTab.document.title = filename
+        const msg = previewTab.document.createElement('p')
+        msg.style.cssText = 'font-family:sans-serif;padding:24px;color:#444;'
+        msg.textContent = 'Loading resource...'
+        previewTab.document.body.replaceChildren(msg)
+      } catch {
+        // Ignore document restrictions if any
+      }
+    }
+
+    setActiveTransfer({ id: resource.id, action: 'open' })
+    setError('')
+
+    try {
+      const blob = await fetchResourceBlob(resource)
+      const blobUrl = URL.createObjectURL(blob)
+
+      if (previewTab && !previewTab.closed) {
+        previewTab.location.replace(blobUrl)
+        window.setTimeout(() => URL.revokeObjectURL(blobUrl), 120000)
+      } else {
+        triggerBrowserDownload(blobUrl, filename)
+        window.setTimeout(() => URL.revokeObjectURL(blobUrl), 2000)
+      }
+    } catch (err) {
+      if (previewTab && !previewTab.closed) {
+        previewTab.close()
+      }
+      setError(err.message || 'Unable to open resource.')
+    } finally {
+      setActiveTransfer(null)
     }
   }
 
   const downloadResource = async (resource) => {
-    setIsDownloading(true)
+    if (!accessToken || activeTransfer) return
+
+    setActiveTransfer({ id: resource.id, action: 'download' })
     setError('')
 
     try {
-      const result = await teamSupportApi.downloadResource(accessToken, resource.id)
-      if (typeof result === 'string' && result) {
-        window.open(result, '_blank', 'noopener,noreferrer')
-      } else if (resource.download_url || resource.file) {
-        window.open(resource.download_url || resource.file, '_blank', 'noopener,noreferrer')
-      }
+      const blob = await fetchResourceBlob(resource)
+      const blobUrl = URL.createObjectURL(blob)
+      triggerBrowserDownload(blobUrl, getResourceFilename(resource))
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 2000)
     } catch (err) {
       setError(err.message || 'Unable to download resource.')
     } finally {
-      setIsDownloading(false)
+      setActiveTransfer(null)
     }
   }
 
@@ -110,7 +184,7 @@ const Resources = () => {
               <th className="px-2 py-2">Resources</th>
               <th className="px-2 py-2">Category</th>
               <th className="px-2 py-2">Size</th>
-              <th className="w-24 px-2 py-2" />
+              <th className="w-28 px-2 py-2" />
             </tr>
           </thead>
           <tbody>
@@ -126,34 +200,44 @@ const Resources = () => {
                   No resources found.
                 </td>
               </tr>
-            ) : resources.map((resource) => (
-              <tr key={resource.id} className="border-b border-white bg-[#f7f7f7] even:bg-[#fbfbfb]">
-                <td className="px-2 py-2">
-                  <button
-                    type="button"
-                    onClick={() => openResource(resource)}
-                    className="font-semibold underline underline-offset-2 cursor-pointer"
-                  >
-                    {resource.title || resource.file_name || 'Untitled resource'}
-                  </button>
-                  {resource.description && (
-                    <p className="mt-1 text-xs text-[#666]">{resource.description}</p>
-                  )}
-                </td>
-                <td className="px-2 py-2 text-xs text-[#666]">{resource.category || '-'}</td>
-                <td className="px-2 py-2 text-xs text-[#666]">{resource.file_size_formatted || '-'}</td>
-                <td className="px-2 py-2">
-                  <button
-                    type="button"
-                    onClick={() => downloadResource(resource)}
-                    disabled={isDownloading}
-                    className="rounded border border-[#bbb] bg-[#f5f5f5] px-2 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    Download
-                  </button>
-                </td>
-              </tr>
-            ))}
+            ) : resources.map((resource) => {
+              const isOpening = activeTransfer?.id === resource.id && activeTransfer.action === 'open'
+              const isDownloadingRow =
+                activeTransfer?.id === resource.id && activeTransfer.action === 'download'
+
+              return (
+                <tr key={resource.id} className="border-b border-white bg-[#f7f7f7] even:bg-[#fbfbfb]">
+                  <td className="px-2 py-2">
+                    <button
+                      type="button"
+                      onClick={() => openResource(resource)}
+                      disabled={Boolean(activeTransfer)}
+                      className="font-semibold underline underline-offset-2 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {resource.title || resource.file_name || 'Untitled resource'}
+                    </button>
+                    {isOpening && (
+                      <span className="ml-2 text-xs text-[#ff823d]">Opening...</span>
+                    )}
+                    {resource.description && (
+                      <p className="mt-1 text-xs text-[#666]">{resource.description}</p>
+                    )}
+                  </td>
+                  <td className="px-2 py-2 text-xs text-[#666]">{resource.category || '-'}</td>
+                  <td className="px-2 py-2 text-xs text-[#666]">{resource.file_size_formatted || '-'}</td>
+                  <td className="px-2 py-2">
+                    <button
+                      type="button"
+                      onClick={() => downloadResource(resource)}
+                      disabled={Boolean(activeTransfer)}
+                      className="rounded border border-[#bbb] bg-[#f5f5f5] px-2 py-1 text-xs hover:bg-[#e8e8e8] cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {isDownloadingRow ? 'Downloading...' : 'Download'}
+                    </button>
+                  </td>
+                </tr>
+              )
+            })}
           </tbody>
         </table>
       </div>
