@@ -22,6 +22,13 @@ export const webCheckoutApi = {
     })
   },
 
+  confirmCheckout(sessionId) {
+    return apiRequest('/api/v1/subscription/web-checkout/confirm/', {
+      method: 'POST',
+      body: { session_id: sessionId },
+    })
+  },
+
   confirmDummyCheckout(sessionId) {
     return apiRequest('/api/v1/subscription/web-checkout/confirm-test/', {
       method: 'POST',

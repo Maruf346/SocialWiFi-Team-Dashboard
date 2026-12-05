@@ -11,6 +11,7 @@ const WebCheckout = ({ embedded = false }) => {
 
   const initialCode = (searchParams.get('code') || '').trim().toUpperCase()
   const initialStatus = searchParams.get('status') || ''
+  const initialSessionId = (searchParams.get('session_id') || '').trim()
 
   const [plans, setPlans] = useState([])
   const [selectedPlanId, setSelectedPlanId] = useState(null)
@@ -25,11 +26,47 @@ const WebCheckout = ({ embedded = false }) => {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [dummySession, setDummySession] = useState(null)
+  const shouldConfirmSession =
+    initialStatus === 'success' &&
+    Boolean(initialSessionId) &&
+    initialSessionId !== '{CHECKOUT_SESSION_ID}' &&
+    !initialSessionId.startsWith('cs_dummy_')
+  const [confirmState, setConfirmState] = useState({ status: 'idle', error: '' })
+  const isConfirmingCheckout = shouldConfirmSession && confirmState.status === 'idle'
   const [completedMessage, setCompletedMessage] = useState(
-    initialStatus === 'success'
+    initialStatus === 'success' && !initialSessionId
       ? 'Payment completed! Your RightRoute subscription is being activated. You can now sign in to the RightRoute app and Team Dashboard with your email and password.'
       : ''
   )
+
+  useEffect(() => {
+    if (!shouldConfirmSession) {
+      return undefined
+    }
+
+    let isActive = true
+
+    webCheckoutApi
+      .confirmCheckout(initialSessionId)
+      .then(() => {
+        if (!isActive) return
+        setConfirmState({ status: 'done', error: '' })
+        setCompletedMessage(
+          'Payment completed and your subscription is now active! You can now sign in to the RightRoute app and view your active plan under Manage Plan.'
+        )
+      })
+      .catch((err) => {
+        if (!isActive) return
+        setConfirmState({
+          status: 'error',
+          error: err.message || 'Payment succeeded, but we could not verify subscription activation yet.',
+        })
+      })
+
+    return () => {
+      isActive = false
+    }
+  }, [shouldConfirmSession, initialSessionId])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -205,12 +242,26 @@ const WebCheckout = ({ embedded = false }) => {
           </p>
         </div>
 
+        {isConfirmingCheckout && (
+          <div className="mb-6 rounded-md border border-blue-200 bg-blue-50 p-4 text-xs text-blue-800">
+            Activating your RightRoute subscription...
+          </div>
+        )}
+
         {completedMessage && (
           <div className="mb-6 flex items-start gap-3 rounded-md border border-green-300 bg-green-50 p-4 text-sm text-green-800">
             <CheckCircle2 className="mt-0.5 shrink-0 text-green-600" size={18} />
             <div>
               <p className="font-semibold">Subscription Activated</p>
               <p className="mt-1 text-xs">{completedMessage}</p>
+              {embedded && (
+                <Link
+                  to="/dashboard/manage/plan"
+                  className="mt-2 inline-block text-xs font-bold text-[#1B235E] underline underline-offset-2"
+                >
+                  View Manage Plan
+                </Link>
+              )}
             </div>
           </div>
         )}
@@ -221,9 +272,9 @@ const WebCheckout = ({ embedded = false }) => {
           </div>
         )}
 
-        {error && (
+        {(error || confirmState.error) && (
           <div className="mb-5 rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-            {error}
+            {error || confirmState.error}
           </div>
         )}
 
