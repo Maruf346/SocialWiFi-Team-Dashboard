@@ -30,6 +30,13 @@ export const teamSupportApi = {
     })
   },
 
+  getResourceAccessUrl(token, resourceId, disposition = 'attachment') {
+    return apiRequest(
+      `${SUPPORT_BASE}/resources/${resourceId}/download/?delivery=url&disposition=${encodeURIComponent(disposition)}`,
+      { token },
+    )
+  },
+
   downloadResource(token, resourceId) {
     return apiRequest(`${SUPPORT_BASE}/resources/${resourceId}/download/`, {
       token,

@@ -27,9 +27,9 @@ const resolveTypedBlob = (blob, resource) => {
   return blob
 }
 
-const triggerBrowserDownload = (blobUrl, filename) => {
+const triggerBrowserDownload = (downloadUrl, filename) => {
   const anchor = document.createElement('a')
-  anchor.href = blobUrl
+  anchor.href = downloadUrl
   anchor.download = filename
   document.body.appendChild(anchor)
   anchor.click()
@@ -102,6 +102,16 @@ const Resources = () => {
     setError('')
 
     try {
+      const access = await teamSupportApi.getResourceAccessUrl(accessToken, resource.id, 'inline')
+      if (access?.url) {
+        if (previewTab && !previewTab.closed) {
+          previewTab.location.replace(access.url)
+        } else {
+          window.open(access.url, '_blank', 'noopener,noreferrer')
+        }
+        return
+      }
+
       const blob = await fetchResourceBlob(resource)
       const blobUrl = URL.createObjectURL(blob)
 
@@ -129,6 +139,12 @@ const Resources = () => {
     setError('')
 
     try {
+      const access = await teamSupportApi.getResourceAccessUrl(accessToken, resource.id, 'attachment')
+      if (access?.url) {
+        triggerBrowserDownload(access.url, getResourceFilename(resource))
+        return
+      }
+
       const blob = await fetchResourceBlob(resource)
       const blobUrl = URL.createObjectURL(blob)
       triggerBrowserDownload(blobUrl, getResourceFilename(resource))
